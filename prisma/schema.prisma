@@ -1,0 +1,155 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum ModuleType {
+  CORE
+  BACKEND
+  ANALYSER
+}
+
+enum ModuleStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AuditAction {
+  CREATE
+  APPROVE
+  REJECT
+  DELETE
+  UPDATE
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  role          UserRole  @default(USER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts  Account[]
+  sessions  Session[]
+  modules   Module[]
+  auditLogs AuditLog[]
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Software {
+  id      String   @id @default(cuid())
+  name    String   @unique
+  slug    String   @unique
+  modules Module[]
+
+  @@map("softwares")
+}
+
+model Module {
+  id           String       @id @default(cuid())
+  type         ModuleType
+  title        String
+  version      String
+  description  String       @db.Text
+  readme       String?      @db.Text
+  status       ModuleStatus @default(PENDING)
+  rejectReason String?      @db.Text
+  downloads    Int          @default(0)
+  isDeleted    Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  // Relations
+  uploaderId String
+  uploader   User   @relation(fields: [uploaderId], references: [id])
+
+  softwareId String?
+  software   Software? @relation(fields: [softwareId], references: [id])
+
+  files     File[]
+  auditLogs AuditLog[]
+
+  @@index([status, isDeleted])
+  @@index([type, status, isDeleted])
+  @@index([softwareId, status, isDeleted])
+}
+
+model File {
+  id          String   @id @default(cuid())
+  filename    String
+  mime        String
+  size        Int
+  sha256      String
+  storagePath String
+  createdAt   DateTime @default(now())
+
+  moduleId String
+  module   Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id       String      @id @default(cuid())
+  action   AuditAction
+  reason   String?     @db.Text
+  createAt DateTime    @default(now())
+
+  actorId String
+  actor   User   @relation(fields: [actorId], references: [id])
+
+  moduleId String?
+  module   Module? @relation(fields: [moduleId], references: [id])
+
+  @@index([actorId])
+  @@index([moduleId])
+  @@index([createAt])
+}
